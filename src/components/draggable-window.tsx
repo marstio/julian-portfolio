@@ -1,125 +1,166 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { motion } from "framer-motion";
+import React, { useRef, useState } from "react";
+import {
+  animate,
+  motion,
+  useDragControls,
+  useMotionValue,
+} from "framer-motion";
+
+import TrafficLights from "./traffic-lights";
+import { useIsMobile } from "./use-is-mobile";
 
 interface DraggableWindowProps {
   title: string;
   onClose: () => void;
+  // Yellow button. Falls back to onClose when not provided.
+  onMinimize?: () => void;
+  // Called on any pointer press inside the window, to bring it to the front.
+  onFocus?: () => void;
+  minimized?: boolean;
+  zIndex?: number;
+  // Small offset (0, 1, 2, ...) so windows opened together don't stack exactly.
+  cascade?: number;
   children?: React.ReactNode;
   constraintsRef?: React.RefObject<HTMLElement | null>;
   fixedContent?: React.ReactNode;
-  // NEW: Control the exact width of each window individually!
+  // Control the exact width of each window individually!
   maxWidth?: number;
   initialTop?: string;
 }
 
+const CASCADE_STEP = 28; // px
+const springy = { type: "spring", bounce: 0.2, duration: 0.5 } as const;
+
 export default function DraggableWindow({
   title,
   onClose,
+  onMinimize,
+  onFocus,
+  minimized = false,
+  zIndex = 60,
+  cascade = 0,
   children,
   constraintsRef,
   fixedContent,
   maxWidth = 850, // Defaults to 850px if you don't specify one
   initialTop = "10vh",
 }: DraggableWindowProps) {
-  const [isMobile, setIsMobile] = useState(false);
+  const isMobile = useIsMobile();
+  const [maximized, setMaximized] = useState(false);
 
-  useEffect(() => {
-    const checkMobile = () => setIsMobile(window.innerWidth < 768);
-    checkMobile();
+  // Drag offset lives in motion values so maximize can reset it and
+  // restore can put the window back exactly where it was.
+  const x = useMotionValue(0);
+  const y = useMotionValue(0);
+  const savedOffset = useRef({ x: 0, y: 0 });
+  const dragControls = useDragControls();
 
-    window.addEventListener("resize", checkMobile);
-    return () => window.removeEventListener("resize", checkMobile);
-  }, []);
+  const toggleMaximize = () => {
+    if (!isMobile) {
+      if (!maximized) {
+        savedOffset.current = { x: x.get(), y: y.get() };
+        animate(x, 0, { duration: 0.3 });
+        animate(y, 0, { duration: 0.3 });
+      } else {
+        animate(x, savedOffset.current.x, { duration: 0.3 });
+        animate(y, savedOffset.current.y, { duration: 0.3 });
+      }
+    }
+    setMaximized((m) => !m);
+  };
+
+  const canDrag = !isMobile && !maximized;
+  const offset = cascade * CASCADE_STEP;
+
+  // Desktop: maximized fills the page with a small margin; otherwise the
+  // window is centered (plus the cascade offset).
+  const desktopStyle: React.CSSProperties = maximized
+    ? {
+        top: 12,
+        left: 12,
+        width: "calc(100% - 24px)",
+        height: "calc(100% - 24px)",
+      }
+    : {
+        width: `min(90vw, ${maxWidth}px)`,
+        top: `calc(${initialTop} + ${offset}px)`,
+        left: `calc(50vw - min(45vw, ${maxWidth / 2}px) + ${offset}px)`,
+      };
+
+  // Animations stay cheap on purpose: the window has a backdrop blur, and
+  // scaling/zooming a blurred layer makes the browser re-blur every frame
+  // (that's what felt laggy). Desktop only fades, like the original; mobile
+  // sheets slide, like the original.
+  //
+  // Minimize keeps the window mounted (so scroll position and opened drawers
+  // survive) but sets visibility:hidden once faded out, so a minimized
+  // window costs nothing to draw.
+  const shown = isMobile
+    ? { opacity: 1, y: 0, visibility: "visible" as const }
+    : { opacity: 1, visibility: "visible" as const };
+  const hidden = isMobile
+    ? { opacity: 0, y: "100%", transitionEnd: { visibility: "hidden" as const } }
+    : { opacity: 0, transitionEnd: { visibility: "hidden" as const } };
+  const enterExit = isMobile ? { opacity: 0, y: "100%" } : { opacity: 0 };
+  const transition = isMobile
+    ? springy
+    : { duration: minimized ? 0.18 : 0.25, ease: "easeOut" as const };
 
   return (
     <motion.div
-      drag={!isMobile}
+      drag={canDrag}
+      dragListener={false}
+      dragControls={dragControls}
       dragMomentum={false}
       dragConstraints={constraintsRef}
       dragElastic={0}
-      initial={isMobile ? { opacity: 0, y: "100%" } : { opacity: 0 }}
-      animate={isMobile ? { opacity: 1, y: 0 } : { opacity: 1 }}
-      exit={isMobile ? { opacity: 0, y: "100%" } : { opacity: 0 }}
-      transition={{ type: "spring", bounce: 0.2, duration: 0.5 }}
+      onPointerDownCapture={onFocus}
+      initial={enterExit}
+      animate={minimized ? hidden : shown}
+      exit={enterExit}
+      transition={transition}
+      aria-hidden={minimized || undefined}
+      inert={minimized}
+      role="dialog"
+      aria-label={title}
       className={`
-        z-[60] flex flex-col overflow-hidden border border-white/40 dark:border-white/20 
+        flex flex-col overflow-hidden border border-white/40 dark:border-white/20
         bg-white/30 dark:bg-slate-900/40 backdrop-blur-xl shadow-2xl dark:shadow-[0_20px_60px_rgba(0,0,0,0.8)]
+        ${minimized ? "pointer-events-none" : ""}
         ${
           isMobile
-            ? "fixed inset-x-0 bottom-0 w-full h-[85vh] rounded-t-3xl rounded-b-none"
-            : "absolute rounded-xl"
+            ? `fixed inset-x-0 bottom-0 w-full transition-[height,border-radius] duration-300 ${
+                maximized ? "h-[100dvh] rounded-none" : "h-[85dvh] rounded-t-3xl rounded-b-none"
+              }`
+            : "absolute rounded-xl transition-[top,left,width] duration-300 ease-out"
         }
       `}
-      // UPDATED: Dynamic math to perfectly center the window no matter what maxWidth you pass to it!
-      style={
-        isMobile
-          ? {}
-          : {
-              width: `min(90vw, ${maxWidth}px)`,
-              top: initialTop,
-              left: `calc(50vw - min(45vw, ${maxWidth / 2}px))`,
-            }
-      }
+      style={{
+        zIndex,
+        ...(isMobile ? {} : { x, y, ...desktopStyle }),
+      }}
     >
-      {/* HEADER BAR */}
+      {/* HEADER BAR — the only part you can drag the window by */}
       <div
+        onPointerDown={(e) => {
+          if (canDrag) dragControls.start(e);
+        }}
+        onDoubleClick={toggleMaximize}
         className={`
-        group relative bg-white/40 dark:bg-slate-900/60 border-b border-gray-300/50 dark:border-white/10 px-4 py-3 flex items-center justify-between 
-        ${isMobile ? "cursor-default" : "cursor-grab active:cursor-grabbing"}
+        group relative bg-white/40 dark:bg-slate-900/60 border-b border-gray-300/50 dark:border-white/10 px-4 py-3 flex items-center justify-between select-none touch-none
+        ${canDrag ? "cursor-grab active:cursor-grabbing" : "cursor-default"}
       `}
       >
-        <div className="flex gap-2 z-10">
-          <button
-            type="button"
-            onClick={onClose}
-            title="Close Window"
-            className="w-3 h-3 rounded-full bg-rose-400 dark:bg-rose-500 border border-black/10 shadow-sm hover:brightness-75 transition-all flex items-center justify-center"
-          >
-            <svg
-              viewBox="0 0 10 10"
-              className="h-1.5 w-1.5 opacity-0 text-black/70 transition-opacity duration-200 group-hover:opacity-80"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-            >
-              <path d="M1.5 2.5l6 6M7.5 2.5L1.5 8.5" />
-            </svg>
-          </button>
-          <div className="w-3 h-3 rounded-full bg-amber-400 dark:bg-amber-500 border border-black/10 shadow-sm flex items-center justify-center">
-            <svg
-              viewBox="0 0 10 10"
-              className="h-2 w-2 opacity-0 text-black/70 transition-opacity duration-200 group-hover:opacity-100"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-            >
-              <path d="M1.9 5.3h6.2" />
-            </svg>
-          </div>
-          <div className="w-3 h-3 rounded-full bg-emerald-400 dark:bg-emerald-500 border border-black/10 shadow-sm flex items-center justify-center">
-            <svg
-              viewBox="0 0 10 10"
-              className="h-2 w-2 opacity-0 text-black/70 transition-opacity duration-200 group-hover:opacity-80"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              {/* Arrow 1: Points towards top-right */}
-              <path d="M5.5 2h2.5v2.5" />
+        <TrafficLights
+          onClose={onClose}
+          onMinimize={onMinimize ?? onClose}
+          onMaximize={toggleMaximize}
+          maximized={maximized}
+        />
 
-              {/* Arrow 2: Points towards bottom-left */}
-              <path d="M4.5 8H2V5.5" />
-            </svg>
-          </div>
-        </div>
-
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none px-14 md:px-16">
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none px-20 md:px-16">
           <span className="block w-full truncate text-center font-mono text-[11px] md:text-sm text-gray-700 dark:text-gray-300 font-medium tracking-wide">
             {title}
           </span>
@@ -129,7 +170,7 @@ export default function DraggableWindow({
       </div>
 
       {/* CONTENT BODY WRAPPER */}
-      <div className="flex flex-col flex-grow overflow-hidden">
+      <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
         {/* FIXED HEADER */}
         {fixedContent && (
           <div className="px-6 md:px-8 pt-6 md:pt-8 shrink-0 cursor-auto">
@@ -141,13 +182,13 @@ export default function DraggableWindow({
         {/* SCROLLABLE BODY */}
         <div
           className={`
-          overflow-y-auto cursor-auto text-gray-800 dark:text-gray-200 
-          [&::-webkit-scrollbar]:w-2 
-          [&::-webkit-scrollbar-track]:bg-transparent 
-          [&::-webkit-scrollbar-thumb]:bg-gray-300/80 dark:[&::-webkit-scrollbar-thumb]:bg-gray-600/80 
+          overflow-y-auto cursor-auto text-gray-800 dark:text-gray-200
+          [&::-webkit-scrollbar]:w-2
+          [&::-webkit-scrollbar-track]:bg-transparent
+          [&::-webkit-scrollbar-thumb]:bg-gray-300/80 dark:[&::-webkit-scrollbar-thumb]:bg-gray-600/80
           [&::-webkit-scrollbar-thumb]:rounded-full
-          ${fixedContent ? "p-6 md:p-8 pt-6" : "p-6 md:p-8"} 
-          ${isMobile ? "h-full pb-20" : "max-h-[65vh]"}
+          ${fixedContent ? "p-6 md:p-8 pt-6" : "p-6 md:p-8"}
+          ${isMobile ? "flex-1 min-h-0 pb-16" : maximized ? "flex-1 min-h-0" : "max-h-[65vh]"}
         `}
         >
           {children}

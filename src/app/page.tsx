@@ -21,6 +21,7 @@ import DaySkyElements from "../components/day-sky-elements";
 import Dock from "../components/dock";
 import DraggableWindow from "../components/draggable-window";
 import { useSound } from "../components/sound-provider";
+import { useIsMobile } from "../components/use-is-mobile";
 const blurDataUrl =
   "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiIGZpbGw9IiNlMmU4ZjAiLz48L3N2Zz4=";
 
@@ -74,13 +75,30 @@ const ImageCarousel = ({ images }: { images: string[] }) => {
   );
 };
 
+// App windows use their name as id ("about", "work", ...). Image previews get
+// ids like "preview:/images/foo.png" so several can be open at once too.
+const isPreviewId = (id: string) => id.startsWith("preview:");
+
+type WindowState = {
+  stack: string[]; // open windows, back to front (last = on top)
+  minimized: string[];
+  cascade: Record<string, number>; // per-window offset step
+};
+
+const fileNameFromPath = (path: string) =>
+  path.split("/").pop() ?? path;
+
 export default function Home() {
   const [showSubtitle, setShowSubtitle] = useState(false);
-  const [activeWindow, setActiveWindow] = useState<string | null>(null);
-  const [previewImage, setPreviewImage] = useState<{
-    src: string;
-    title: string;
-  } | null>(null);
+  const [windows, setWindows] = useState<WindowState>({
+    stack: [],
+    minimized: [],
+    cascade: {},
+  });
+  const [previews, setPreviews] = useState<
+    Record<string, { src: string; title: string }>
+  >({});
+  const isMobile = useIsMobile();
   const [emailCopied, setEmailCopied] = useState(false);
   const [showMobileNotice, setShowMobileNotice] = useState(true);
 
@@ -91,14 +109,125 @@ export default function Home() {
   const { playSound } = useSound();
 
   const constraintsRef = useRef<HTMLElement>(null);
+
+  // ---- Window manager ----------------------------------------------------
+  // Desktop: any number of windows, each draggable, click to bring to front.
+  // Mobile: one app window at a time (bottom sheet); a preview can sit on top.
+  const openWindow = (id: string) => {
+    setWindows((w) => {
+      let stack: string[];
+      if (isMobile) {
+        stack = isPreviewId(id)
+          ? [...w.stack.filter((x) => !isPreviewId(x)), id]
+          : [id];
+      } else {
+        stack = [...w.stack.filter((x) => x !== id), id];
+      }
+      const minimized = w.minimized.filter((x) => x !== id);
+      const visibleBefore = w.stack.filter(
+        (x) => x !== id && !minimized.includes(x),
+      ).length;
+      const cascade =
+        id in w.cascade
+          ? w.cascade
+          : { ...w.cascade, [id]: visibleBefore % 5 };
+      return { stack, minimized, cascade };
+    });
+  };
+
+  const closeWindow = (id: string) => {
+    setWindows((w) => {
+      const cascade = { ...w.cascade };
+      delete cascade[id];
+      return {
+        stack: w.stack.filter((x) => x !== id),
+        minimized: w.minimized.filter((x) => x !== id),
+        cascade,
+      };
+    });
+    if (isPreviewId(id)) {
+      setPreviews((p) => {
+        const next = { ...p };
+        delete next[id];
+        return next;
+      });
+    }
+  };
+
+  // App windows minimize back into their icon on the home card (the dot
+  // under the icon shows it's still open). Image previews have no icon to
+  // go back to, so minimizing one just closes it.
+  const minimizeWindow = (id: string) => {
+    if (isPreviewId(id)) return closeWindow(id);
+    setWindows((w) =>
+      w.minimized.includes(id) ? w : { ...w, minimized: [...w.minimized, id] },
+    );
+  };
+
+  const focusWindow = (id: string) => {
+    setWindows((w) =>
+      w.stack[w.stack.length - 1] === id
+        ? w
+        : { ...w, stack: [...w.stack.filter((x) => x !== id), id] },
+    );
+  };
+
+  const openPreview = (src: string, title: string) => {
+    const id = `preview:${src}`;
+    setPreviews((p) => ({ ...p, [id]: { src, title } }));
+    openWindow(id);
+  };
+
+  // "Show desktop": pressing the empty sky/starfield hides every window so the
+  // home card's icons are reachable again (windows easily cover them).
+  // App windows are minimized (their icon dot stays; click to restore) and
+  // image previews are closed.
+  const showDesktop = () => {
+    setWindows((w) => {
+      if (w.stack.every((id) => w.minimized.includes(id))) return w;
+      const stack = w.stack.filter((id) => !isPreviewId(id));
+      return { ...w, stack, minimized: [...stack] };
+    });
+    setPreviews({});
+  };
+
+  // Uses pointerdown, not click: releasing a window drag over the sky would
+  // otherwise fire a click on the background and hide everything.
+  const handleBackgroundPointerDown = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).dataset.desktop !== undefined) showDesktop();
+  };
+
+  const isOpen = (id: string) => windows.stack.includes(id);
+
+  // Shared props for every DraggableWindow.
+  const windowProps = (id: string) => ({
+    onClose: () => closeWindow(id),
+    onMinimize: () => minimizeWindow(id),
+    onFocus: () => focusWindow(id),
+    minimized: windows.minimized.includes(id),
+    zIndex: 60 + windows.stack.indexOf(id),
+    cascade: windows.cascade[id] ?? 0,
+    constraintsRef,
+  });
+
+  // Clicking "Julian." in the greeting opens the about window. The greeting
+  // is injected as HTML by the typewriter, so we catch the click on the
+  // wrapper and check whether it landed on the name.
+  const handleGreetingTextClick = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest(".julian-name")) {
+      openWindow("about");
+    }
+  };
+
   const accentText = "color: #f59300;";
+  const nameSpan = `<span class="julian-name hover:opacity-50 transition-opacity duration-300 ease-in-out cursor-pointer">Julian.</span>`;
   const greetingMessages = [
-    `hi! <span style="${accentText}">i'm <span class="hover:opacity-50 transition-opacity duration-300 ease-in-out cursor-pointer">Julian.</span></span>`,
+    `hi! <span style="${accentText}">i'm ${nameSpan}</span>`,
     `Hey... <span style="${accentText}">Stop</span> that!`,
     `<span style="${accentText}">Seriously</span>.`,
     `That's not very <span style="${accentText}">nice</span> :(`,
     `This is <span style="${accentText}">awkward</span>.`,
-    `Hi again... <span style="${accentText}">I'm <span class="hover:opacity-50 transition-opacity duration-300 ease-in-out cursor-pointer">Julian.</span></span>`,
+    `Hi again... <span style="${accentText}">I'm ${nameSpan}</span>`,
   ];
 
   const handleGreetingClick = () => {
@@ -131,9 +260,11 @@ export default function Home() {
   }, []);
 
   const renderAppIcon = (name: string, IconComponent: any) => (
-    <div
-      onClick={() => setActiveWindow(name)}
-      className="group flex flex-col items-center gap-2 cursor-pointer"
+    <button
+      type="button"
+      onClick={() => openWindow(name)}
+      aria-label={`Open ${name}`}
+      className="group relative flex flex-col items-center gap-2 cursor-pointer focus:outline-none"
     >
       <div
         className="
@@ -143,6 +274,7 @@ export default function Home() {
         border border-white/60 dark:border-white/20
         shadow-lg group-hover:shadow-xl
         group-hover:scale-110 group-hover:-translate-y-1
+        group-focus-visible:ring-2 group-focus-visible:ring-sky-500
       "
       >
         <IconComponent className="w-6 h-6 md:w-8 md:h-8 text-slate-700 dark:text-slate-200" />
@@ -151,7 +283,15 @@ export default function Home() {
       <span className="font-mono text-xs md:text-sm text-slate-700 dark:text-slate-300 bg-white/30 dark:bg-black/30 px-2 py-0.5 rounded-md backdrop-blur-sm transition-opacity">
         {name}
       </span>
-    </div>
+
+      {/* "Running" dot, like the macOS dock: shows the window is open or minimized */}
+      <span
+        aria-hidden
+        className={`absolute -bottom-2.5 h-1.5 w-1.5 rounded-full bg-slate-700 dark:bg-slate-200 transition-all duration-300 ${
+          isOpen(name) ? "opacity-80 scale-100" : "opacity-0 scale-0"
+        }`}
+      />
+    </button>
   );
 
   const shortenFileNameForMobile = (fileName: string) => {
@@ -180,7 +320,7 @@ export default function Home() {
 
     return (
       <button
-        onClick={() => setPreviewImage({ src, title })}
+        onClick={() => openPreview(src, title)}
         title={title}
         className="flex max-w-full items-center gap-2 px-2.5 sm:px-3 py-1.5 bg-black/5 dark:bg-white/5 border border-gray-300 dark:border-white/10 rounded text-[11px] sm:text-xs font-mono hover:bg-gray-200 dark:hover:bg-white/10 transition-colors"
       >
@@ -237,9 +377,12 @@ export default function Home() {
         >
           <div className="mt-3 p-3 bg-black/5 dark:bg-black/40 border border-gray-300 dark:border-white/10 rounded-md grid grid-cols-1 sm:grid-cols-2 gap-3">
             {images.map((img, idx) => (
-              <div
+              <button
+                type="button"
                 key={idx}
-                className="relative overflow-hidden rounded border border-gray-300 dark:border-white/10 shadow-sm bg-gray-200 dark:bg-slate-800 aspect-video"
+                onClick={() => openPreview(img, fileNameFromPath(img))}
+                aria-label={`Open ${fileNameFromPath(img)}`}
+                className="relative overflow-hidden rounded border border-gray-300 dark:border-white/10 shadow-sm bg-gray-200 dark:bg-slate-800 aspect-video focus-visible:outline-2 focus-visible:outline-sky-500"
               >
                 <Image
                   src={img}
@@ -259,7 +402,7 @@ export default function Home() {
                         : ""
                   }`}
                 />
-              </div>
+              </button>
             ))}
           </div>
         </motion.div>
@@ -269,6 +412,8 @@ export default function Home() {
   return (
     <main
       ref={constraintsRef}
+      data-desktop
+      onPointerDown={handleBackgroundPointerDown}
       className="relative w-full h-[100dvh] overflow-hidden bg-[#d0efff] dark:bg-[#0f172a] transition-colors duration-500 ease-in-out flex flex-col justify-center items-center"
     >
       <div className="absolute top-4 left-4 z-50">
@@ -282,11 +427,12 @@ export default function Home() {
         <StarfieldLayers />
       </div>
 
-      <div className="px-4 w-full flex justify-center pb-20 z-10">
+      <div data-desktop className="px-4 w-full flex justify-center pb-20 z-10">
         <WindowCard
           className="transition-colors duration-250"
           onCloseClick={handleGreetingClick}
         >
+          <div onClick={handleGreetingTextClick}>
           <TypewriterText
             key={greetingStep}
             texts={[greetingMessages[greetingStep]]}
@@ -295,6 +441,7 @@ export default function Home() {
             delay={2000}
             className="text-4xl md:text-5xl lg:text-6xl font-bold mb-4 text-center text-black dark:text-white font-sans transition-colors duration-200 ease-linear"
           />
+          </div>
 
           <div
             className={`text-center font-mono text-xs md:text-sm text-slate-600 dark:text-slate-400 transition-opacity duration-1000 ease-in-out ${showSubtitle ? "opacity-100" : "opacity-0"}`}
@@ -378,12 +525,11 @@ export default function Home() {
       {/* DRAGGABLE POP-UP WINDOWS */}
       <AnimatePresence>
         {/* --- ABOUT WINDOW --- */}
-        {activeWindow === "about" && (
+        {isOpen("about") && (
           <DraggableWindow
             key="about-window"
             title="about_me.txt"
-            onClose={() => setActiveWindow(null)}
-            constraintsRef={constraintsRef}
+            {...windowProps("about")}
             maxWidth={850}
             initialTop="6vh"
             fixedContent={
@@ -573,12 +719,11 @@ export default function Home() {
         )}
 
         {/* --- WORK WINDOW --- */}
-        {activeWindow === "work" && (
+        {isOpen("work") && (
           <DraggableWindow
             key="work-window"
             title="experience.sh"
-            onClose={() => setActiveWindow(null)}
-            constraintsRef={constraintsRef}
+            {...windowProps("work")}
           >
             <div className="space-y-8">
               {/* Amdocs */}
@@ -698,12 +843,11 @@ export default function Home() {
         )}
 
         {/* --- PROJECTS WINDOW --- */}
-        {activeWindow === "projects" && (
+        {isOpen("projects") && (
           <DraggableWindow
             key="projects-window"
             title="projects.json"
-            onClose={() => setActiveWindow(null)}
-            constraintsRef={constraintsRef}
+            {...windowProps("projects")}
           >
             <div className="space-y-6">
               {/* Flood Risk Prediction Thesis */}
@@ -892,12 +1036,11 @@ export default function Home() {
         )}
 
         {/* --- CONTACT WINDOW --- */}
-        {activeWindow === "contact" && (
+        {isOpen("contact") && (
           <DraggableWindow
             key="contact-window"
             title="contact.exe"
-            onClose={() => setActiveWindow(null)}
-            constraintsRef={constraintsRef}
+            {...windowProps("contact")}
           >
             <div className="flex flex-col items-center justify-center text-center space-y-6 py-6 px-4 max-w-[520px] mx-auto">
               <div className="flex items-center gap-3">
@@ -950,23 +1093,26 @@ export default function Home() {
           </DraggableWindow>
         )}
 
-        {/* --- IMAGE PREVIEW WINDOW --- */}
-        {previewImage && (
-          <DraggableWindow
-            key={`preview-${previewImage.title}`}
-            title={`Preview - ${previewImage.title}`}
-            onClose={() => setPreviewImage(null)}
-            constraintsRef={constraintsRef}
-          >
-            <div className="flex justify-center items-center p-2 bg-gray-100 dark:bg-black/30 rounded-lg overflow-hidden min-h-[200px]">
-              <img
-                src={previewImage.src}
-                alt={previewImage.title}
-                className="max-w-full max-h-[50vh] object-contain rounded shadow-sm border border-gray-300 dark:border-white/10"
-              />
-            </div>
-          </DraggableWindow>
-        )}
+        {/* --- IMAGE PREVIEW WINDOWS (several can be open on desktop) --- */}
+        {Object.entries(previews)
+          .filter(([id]) => isOpen(id))
+          .map(([id, preview]) => (
+            <DraggableWindow
+              key={id}
+              title={`Preview - ${preview.title}`}
+              {...windowProps(id)}
+              maxWidth={720}
+              initialTop="8vh"
+            >
+              <div className="flex justify-center items-center h-full p-2 bg-gray-100 dark:bg-black/30 rounded-lg overflow-hidden min-h-[200px]">
+                <img
+                  src={preview.src}
+                  alt={preview.title}
+                  className="max-w-full max-h-[50vh] md:max-h-[55vh] object-contain rounded shadow-sm border border-gray-300 dark:border-white/10"
+                />
+              </div>
+            </DraggableWindow>
+          ))}
       </AnimatePresence>
     </main>
   );
