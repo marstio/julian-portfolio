@@ -1,9 +1,6 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion"; // <-- Added motion here
-import {
-  Mail,
-} from "lucide-react";
 import React, { useState, useEffect, useRef } from "react";
 
 import WavifyBackground from "../components/wavify";
@@ -267,10 +264,10 @@ export default function Home() {
       type="button"
       onClick={() => openWindow(name)}
       aria-label={`Open ${name}`}
-      className="group relative flex flex-col items-center gap-2 cursor-pointer focus:outline-none"
+      className={`group app-icon app-icon-${name} relative flex flex-col items-center gap-2 cursor-pointer focus:outline-none`}
     >
-      <div className="w-14 h-14 md:w-16 md:h-16 flex items-center justify-center rounded-2xl transition-transform duration-300 group-hover:-translate-y-1 group-focus-visible:ring-2 group-focus-visible:ring-sky-500">
-        <IconComponent className="sticker-wiggle w-full h-full" />
+      <div className="w-14 h-14 md:w-16 md:h-16 flex items-center justify-center rounded-2xl transition-transform duration-200 group-hover:-translate-y-0.5 group-focus-visible:ring-2 group-focus-visible:ring-sky-500">
+        <IconComponent className="w-full h-full" />
       </div>
 
       <span className="font-mono text-xs md:text-sm text-slate-700 dark:text-slate-300 bg-white/30 dark:bg-black/30 px-2 py-0.5 rounded-md backdrop-blur-sm transition-opacity">
@@ -280,7 +277,15 @@ export default function Home() {
       {/* "Running" dot, like the macOS dock: shows the window is open or minimized */}
       <span
         aria-hidden
-        className={`absolute -bottom-2.5 h-1.5 w-1.5 rounded-full bg-slate-700 dark:bg-slate-200 transition-all duration-300 ${
+        className={`absolute -bottom-2.5 h-1.5 w-1.5 rounded-full transition-all duration-300 ${
+          name === "about"
+            ? "bg-sky-500 dark:bg-sky-400"
+            : name === "work"
+              ? "bg-amber-500 dark:bg-amber-400"
+              : name === "projects"
+                ? "bg-emerald-500 dark:bg-emerald-400"
+                : "bg-rose-500 dark:bg-rose-400"
+        } ${
           isOpen(name) ? "opacity-80 scale-100" : "opacity-0 scale-0"
         }`}
       />
@@ -1043,26 +1048,25 @@ export default function Home() {
             title="contact.exe"
             {...windowProps("contact")}
           >
-            <div className="flex flex-col items-center justify-center text-center space-y-6 py-6 px-4 max-w-[520px] mx-auto">
-              <div className="flex items-center gap-3">
-                <Mail className="w-7 h-7 text-sky-500" />
-                <h2 className="text-2xl font-bold">Let's Connect!</h2>
-              </div>
+            <div className="flex flex-col items-center justify-center text-center space-y-6 py-8 px-4 max-w-[560px] mx-auto">
+              <h2 className="text-4xl font-semibold tracking-tight">
+                Get in touch
+              </h2>
 
-              <p className="opacity-90">
-                I'm always open to new opportunities, collaborations, or a quick
-                chat — feel free to reach out by email.
+              <p className="max-w-lg text-base leading-relaxed text-slate-600 dark:text-slate-300">
+                For opportunities, collaborations, or questions about my work,
+                email is the best way to reach me.
               </p>
 
               <img
                 src="/images/aboutme/Featured.png"
                 alt="Chokee holding an envelope"
-                className="w-40 h-40 object-contain rounded-md shadow-md"
+                className="w-44 h-44 object-contain rounded-md shadow-md"
               />
 
               <div className="text-sm opacity-90">
                 <div className="mb-3">
-                  <span className="text-xs text-slate-500 mr-2">
+                  <span className="text-sm text-slate-500 mr-2">
                     email me at:
                   </span>
                   <a
@@ -1076,7 +1080,7 @@ export default function Home() {
                 <div className="flex items-center justify-center gap-3">
                   <a
                     href={`mailto:${contactEmail}?subject=Portfolio%20Contact&body=Hi%20Julian%2C%0A%0A`}
-                    className="px-6 py-3 bg-sky-500 hover:bg-sky-600 text-white rounded-full font-semibold shadow-md hover:scale-105 transition-transform"
+                    className="px-6 py-3 bg-sky-600 hover:bg-sky-700 text-white rounded-md text-base font-medium transition-colors"
                   >
                     Send me an email
                   </a>
@@ -1084,7 +1088,7 @@ export default function Home() {
                   <button
                     type="button"
                     onClick={copyContactEmail}
-                    className="px-3 py-2 text-sm font-mono text-sky-700 dark:text-sky-300 bg-white/80 dark:bg-black/20 rounded-md border border-sky-200 dark:border-sky-700 hover:bg-white transition-colors"
+                    className="px-5 py-3 text-base text-slate-700 dark:text-slate-200 bg-white/70 dark:bg-white/5 rounded-md border border-slate-300 dark:border-white/15 hover:bg-white dark:hover:bg-white/10 transition-colors"
                   >
                     {emailCopied ? "Copied" : "Copy email"}
                   </button>

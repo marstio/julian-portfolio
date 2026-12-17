@@ -1,12 +1,7 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import {
-  animate,
-  motion,
-  useDragControls,
-  useMotionValue,
-} from "framer-motion";
+import { motion, useDragControls, useMotionValue } from "framer-motion";
 
 import TrafficLights from "./traffic-lights";
 import { useIsMobile } from "./use-is-mobile";
@@ -50,8 +45,9 @@ export default function DraggableWindow({
   const isMobile = useIsMobile();
   const [maximized, setMaximized] = useState(false);
 
-  // Drag offset lives in motion values so maximize can reset it and
-  // restore can put the window back exactly where it was.
+  // Keep the live drag offset in motion values. When maximizing, fold the
+  // offset into the normal position so the bounds transition has no competing
+  // drag transform. This also lets restore animate back to the dragged spot.
   const x = useMotionValue(0);
   const y = useMotionValue(0);
   const savedOffset = useRef({ x: 0, y: 0 });
@@ -60,12 +56,10 @@ export default function DraggableWindow({
   const toggleMaximize = () => {
     if (!isMobile) {
       if (!maximized) {
-        savedOffset.current = { x: x.get(), y: y.get() };
-        animate(x, 0, { duration: 0.3 });
-        animate(y, 0, { duration: 0.3 });
-      } else {
-        animate(x, savedOffset.current.x, { duration: 0.3 });
-        animate(y, savedOffset.current.y, { duration: 0.3 });
+        savedOffset.current.x += x.get();
+        savedOffset.current.y += y.get();
+        x.set(0);
+        y.set(0);
       }
     }
     setMaximized((m) => !m);
@@ -78,15 +72,17 @@ export default function DraggableWindow({
   // window is centered (plus the cascade offset).
   const desktopStyle: React.CSSProperties = maximized
     ? {
+        position: "fixed",
         top: 12,
         left: 12,
-        width: "calc(100% - 24px)",
-        height: "calc(100% - 24px)",
+        width: "calc(100vw - 24px)",
+        height: "calc(100dvh - 24px)",
       }
     : {
+        position: "absolute",
         width: `min(90vw, ${maxWidth}px)`,
-        top: `calc(${initialTop} + ${offset}px)`,
-        left: `calc(50vw - min(45vw, ${maxWidth / 2}px) + ${offset}px)`,
+        top: `calc(${initialTop} + ${offset + savedOffset.current.y}px)`,
+        left: `calc(50vw - min(45vw, ${maxWidth / 2}px) + ${offset + savedOffset.current.x}px)`,
       };
 
   // Animations stay cheap on purpose: the window has a backdrop blur, and
@@ -134,7 +130,9 @@ export default function DraggableWindow({
             ? `fixed inset-x-0 bottom-0 w-full transition-[height,border-radius] duration-300 ${
                 maximized ? "h-[100dvh] rounded-none" : "h-[85dvh] rounded-t-3xl rounded-b-none"
               }`
-            : "absolute rounded-xl transition-[top,left,width] duration-300 ease-out"
+            : `transition-[top,left,width,height] duration-300 ease-out motion-reduce:transition-none ${
+                maximized ? "rounded-xl" : "absolute rounded-xl"
+              }`
         }
       `}
       style={{

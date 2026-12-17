@@ -310,18 +310,44 @@ body,
 .sticker {
   overflow: visible;
   filter: drop-shadow(2px 3px 0 var(--sticker-shadow));
+  transition: stroke 180ms ease;
 }
 
-@keyframes sticker-wiggle {
-  0%, 100% { transform: rotate(0) scale(1.08); }
-  25% { transform: rotate(-8deg) scale(1.12); }
-  60% { transform: rotate(6deg) scale(1.1); }
+.sticker :is(path, rect, circle, polygon, ellipse) {
+  transition: fill 180ms ease, stroke 180ms ease;
 }
 
-.group:hover .sticker-wiggle {
-  animation: sticker-wiggle 0.5s ease;
+.app-icon-about:is(:hover, :focus-visible) {
+  --sticker-ink: #0284c7;
+  --sticker-fill: #bae6fd;
+}
+.app-icon-work:is(:hover, :focus-visible) {
+  --sticker-ink: #d97706;
+  --sticker-fill: #fde68a;
+}
+.app-icon-projects:is(:hover, :focus-visible) {
+  --sticker-ink: #059669;
+  --sticker-fill: #a7f3d0;
+}
+.app-icon-contact:is(:hover, :focus-visible) {
+  --sticker-ink: #e11d48;
+  --sticker-fill: #fecdd3;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .group:hover .sticker-wiggle { animation: none; }
+.dark .app-icon-about:is(:hover, :focus-visible) {
+  --sticker-ink: #7dd3fc;
+  --sticker-fill: #0c4a6e;
 }
+.dark .app-icon-work:is(:hover, :focus-visible) {
+  --sticker-ink: #fbbf24;
+  --sticker-fill: #78350f;
+}
+.dark .app-icon-projects:is(:hover, :focus-visible) {
+  --sticker-ink: #6ee7b7;
+  --sticker-fill: #065f46;
+}
+.dark .app-icon-contact:is(:hover, :focus-visible) {
+  --sticker-ink: #fda4af;
+  --sticker-fill: #881337;
+}
+
