@@ -2,13 +2,7 @@
 
 import { AnimatePresence, motion } from "framer-motion"; // <-- Added motion here
 import {
-  User,
-  Briefcase,
-  FileText,
   Mail,
-  GraduationCap,
-  Code2,
-  Gamepad2,
 } from "lucide-react";
 import React, { useState, useEffect, useRef } from "react";
 
@@ -22,6 +16,15 @@ import Dock from "../components/dock";
 import DraggableWindow from "../components/draggable-window";
 import { useSound } from "../components/sound-provider";
 import { useIsMobile } from "../components/use-is-mobile";
+import {
+  AboutSticker,
+  WorkSticker,
+  ProjectsSticker,
+  ContactSticker,
+  GradCapSticker,
+  CodeSticker,
+  GamepadSticker,
+} from "../components/sticker-icons";
 const blurDataUrl =
   "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiIGZpbGw9IiNlMmU4ZjAiLz48L3N2Zz4=";
 
@@ -266,18 +269,8 @@ export default function Home() {
       aria-label={`Open ${name}`}
       className="group relative flex flex-col items-center gap-2 cursor-pointer focus:outline-none"
     >
-      <div
-        className="
-        w-14 h-14 md:w-16 md:h-16 flex items-center justify-center
-        rounded-2xl transition-all duration-300
-        bg-white/40 dark:bg-black/30 backdrop-blur-md
-        border border-white/60 dark:border-white/20
-        shadow-lg group-hover:shadow-xl
-        group-hover:scale-110 group-hover:-translate-y-1
-        group-focus-visible:ring-2 group-focus-visible:ring-sky-500
-      "
-      >
-        <IconComponent className="w-6 h-6 md:w-8 md:h-8 text-slate-700 dark:text-slate-200" />
+      <div className="w-14 h-14 md:w-16 md:h-16 flex items-center justify-center rounded-2xl transition-transform duration-300 group-hover:-translate-y-1 group-focus-visible:ring-2 group-focus-visible:ring-sky-500">
+        <IconComponent className="sticker-wiggle w-full h-full" />
       </div>
 
       <span className="font-mono text-xs md:text-sm text-slate-700 dark:text-slate-300 bg-white/30 dark:bg-black/30 px-2 py-0.5 rounded-md backdrop-blur-sm transition-opacity">
@@ -452,10 +445,10 @@ export default function Home() {
           <div
             className={`flex gap-6 md:gap-10 mt-10 justify-center transition-all duration-1000 delay-300 ease-out ${showSubtitle ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}
           >
-            {renderAppIcon("about", User)}
-            {renderAppIcon("work", Briefcase)}
-            {renderAppIcon("projects", FileText)}
-            {renderAppIcon("contact", Mail)}
+            {renderAppIcon("about", AboutSticker)}
+            {renderAppIcon("work", WorkSticker)}
+            {renderAppIcon("projects", ProjectsSticker)}
+            {renderAppIcon("contact", ContactSticker)}
           </div>
         </WindowCard>
       </div>
@@ -567,7 +560,7 @@ export default function Home() {
                 </div>
                 <div className="w-full md:w-2/3 flex flex-col justify-center">
                   <h3 className="text-xl font-bold mb-2 text-gray-900 dark:text-gray-100 flex items-center gap-2">
-                    <GraduationCap className="w-6 h-6 text-sky-500" />
+                    <GradCapSticker className="w-8 h-8 shrink-0" />
                     Academic Journey
                   </h3>
                   <div className="opacity-90 leading-relaxed text-sm text-gray-700 dark:text-gray-300 space-y-2 text-justify">
@@ -606,7 +599,7 @@ export default function Home() {
                 </div>
                 <div className="w-full md:w-2/3 flex flex-col justify-center">
                   <h3 className="text-xl font-bold mb-2 text-gray-900 dark:text-gray-100 flex items-center gap-2">
-                    <Code2 className="w-6 h-6 text-amber-500" />
+                    <CodeSticker className="w-8 h-8 shrink-0" />
                     Tech & Projects
                   </h3>
                   <p className="opacity-90 leading-relaxed text-sm mb-3 text-gray-700 dark:text-gray-300">
@@ -648,7 +641,7 @@ export default function Home() {
                 </div>
                 <div className="w-full md:w-2/3 flex flex-col justify-center">
                   <h3 className="text-xl font-bold mb-2 text-gray-900 dark:text-gray-100 flex items-center gap-2">
-                    <Gamepad2 className="w-6 h-6 text-emerald-500" />
+                    <GamepadSticker className="w-8 h-8 shrink-0" />
                     Off the Keyboard
                   </h3>
                   <p className="opacity-90 leading-relaxed text-sm text-gray-700 dark:text-gray-300">
@@ -664,7 +657,15 @@ export default function Home() {
                     <span className="text-emerald-600 dark:text-emerald-400 font-medium">
                       Until Then
                     </span>
-                    ,<em> FNAF</em>, and <em>TETR.IO</em>, or watching
+                    ,{" "}
+                    <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                      FNAF
+                    </span>
+                    , and{" "}
+                    <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                      TETR.IO
+                    </span>
+                    , or watching
                     basketball court and hitting the football field. I also have
                     a passion for constantly maxing out my "life stats" by
                     picking up new skills, whether that's learning Blender,

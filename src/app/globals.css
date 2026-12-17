@@ -292,3 +292,36 @@ body,
     transform: translateX(120vw);
   }
 }
+
+:root {
+  --sticker-ink: #1e293b;
+  --sticker-fill: #cbd5e1;
+  --sticker-paper: #ffffff;
+  --sticker-shadow: rgba(30, 41, 59, 0.8);
+}
+
+.dark {
+  --sticker-ink: #e2e8f0;
+  --sticker-fill: #475569;
+  --sticker-paper: #1e293b;
+  --sticker-shadow: rgba(0, 0, 0, 0.65);
+}
+
+.sticker {
+  overflow: visible;
+  filter: drop-shadow(2px 3px 0 var(--sticker-shadow));
+}
+
+@keyframes sticker-wiggle {
+  0%, 100% { transform: rotate(0) scale(1.08); }
+  25% { transform: rotate(-8deg) scale(1.12); }
+  60% { transform: rotate(6deg) scale(1.1); }
+}
+
+.group:hover .sticker-wiggle {
+  animation: sticker-wiggle 0.5s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .group:hover .sticker-wiggle { animation: none; }
+}
